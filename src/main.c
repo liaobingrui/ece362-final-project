@@ -19,6 +19,14 @@ typedef struct {
     uint16_t color;
 } Note;
 
+#define NOTE_START_Y 80
+#define NOTE_SPEED 100
+#define NOTE_CYCLE_MS 2100
+
+const uint32_t note_offsets[4] = {
+    0, 500, 1000, 1500
+};
+
 void init_spi_lcd() {
     gpio_set_function(PIN_CS, GPIO_FUNC_SIO);
     gpio_set_function(PIN_DC, GPIO_FUNC_SIO);
@@ -79,15 +87,12 @@ int main() {
         }
 
         // Step 2: Move each note downward.
-        for (int i = 0; i < 4; i++) 
-        {
-            notes[i].y += 3;
+        uint32_t song_time = get_song_time_ms();
 
-            // Restart the note near the top.
-            if (notes[i].y > 290) 
-            {
-                notes[i].y = 80;
-            }
+        for (int i = 0; i < 4; i++) {
+            uint32_t elapsed = (song_time + note_offsets[i]) % NOTE_CYCLE_MS;
+
+            notes[i].y = NOTE_START_Y + (elapsed * NOTE_SPEED) / 1000;
         }
 
         // Step 3: Draw each note at its new position.
@@ -101,7 +106,7 @@ int main() {
         // Step 4: Restore the hit line.
         LCD_DrawLine(0, 270, 239, 270, WHITE);
 
-        sleep_ms(30);
+        sleep_ms(10);
     }
 
     for(;;);

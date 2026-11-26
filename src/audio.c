@@ -8,9 +8,14 @@
 #define AUDIO_PIN 36
 #define AUDIO_SLICE 10
 #define AUDIO_WRAP 3749
+#define AUDIO_SAMPLE_RATE 20000
 
 static volatile uint32_t song_pos = 0;
 static uint8_t song_phase = 0;
+
+uint32_t get_song_time_ms(void) {
+    return (song_pos * 1000u) / 20000u;
+}
 
 static void pwm_song_handler(void) {
     pwm_clear_irq(AUDIO_SLICE);
