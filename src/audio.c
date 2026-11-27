@@ -14,7 +14,7 @@ static volatile uint32_t song_pos = 0;
 static uint8_t song_phase = 0;
 
 uint32_t get_song_time_ms(void) {
-    return (song_pos * 1000u) / 20000u;
+    return song_pos / (AUDIO_SAMPLE_RATE / 1000u);
 }
 
 static void pwm_song_handler(void) {
@@ -28,7 +28,17 @@ static void pwm_song_handler(void) {
         song_pos++;
 
         if (song_pos >= AUDIO_LEN) {
-            song_pos = 0;
+            pwm_set_chan_level(
+                AUDIO_SLICE,
+                PWM_CHAN_A,
+                (128u * AUDIO_WRAP) / 1024u
+            );
+
+            pwm_set_irq_enabled(
+                AUDIO_SLICE, false
+            );
+
+            return;
         }
 
         pwm_set_chan_level(
@@ -40,6 +50,9 @@ static void pwm_song_handler(void) {
 }
 
 void init_pwm_song(void) {
+    song_pos = 0;
+    song_phase = 0;
+
     gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
 
     pwm_set_clkdiv(AUDIO_SLICE, 1.0f);

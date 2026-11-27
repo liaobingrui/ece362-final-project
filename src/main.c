@@ -6,6 +6,8 @@
 #include <math.h>  
 #include "audio.h" 
 #include <stdint.h>
+#include "song_chart.h"
+#include <stdbool.h>
 
 /****************************************** */
 #define PIN_SDI    11
@@ -14,51 +16,60 @@
 #define PIN_DC     7
 #define PIN_nRESET 8
 
-typedef struct {
-    int lane;
-    int y;
-    uint16_t color;
-} Note;
-
-#define NOTE_START_Y 80
+#define NOTE_START_Y 60
 #define NOTE_SPEED 100
-#define NOTE_CYCLE_MS 2000
 #define HIT_LINE_Y 270
 #define NOTE_HEIGHT 18
 #define NOTE_WIDTH 40
 #define HIT_WINDOW_PX 20
+#define PLAYFIELD_BOTTOM_Y 300
+
+#define HIT_WINDOW_MS ((HIT_WINDOW_PX * 1000) / NOTE_SPEED)
 
 #define TEST_AUTOPLAY 1
 
 static int score = 0;
 
-const uint32_t note_offsets[4] = {
-    0, 500, 1000, 1500
+static const uint16_t lane_colors[4] = {
+    RED, GREEN, YELLOW, BLUE
 };
 
-static uint32_t scored_cycle[4] = {
-    UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX
-};
+static bool note_hit[SONG_NOTE_COUNT] = {false};
 
-void handle_lane_press(int lane) {
+static int get_note_y(size_t i, uint32_t song_time) {
+    int32_t delta_ms = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
+
+    return HIT_LINE_Y - NOTE_HEIGHT / 2 + (delta_ms * NOTE_SPEED) / 1000;
+}
+
+static void handle_lane_press_at(int lane, uint32_t song_time) {
     if (lane < 0 || lane >= 4) return;
 
-    uint32_t song_time = get_song_time_ms();
+    for (size_t i = 0; i < SONG_NOTE_COUNT; i++) {
+        if (song_chart[i].lane != lane) {
+            continue;
+        }
 
-    uint32_t elapsed = (song_time + note_offsets[lane]) % NOTE_CYCLE_MS;
+        if (note_hit[i]) {
+            continue;
+        }
 
-    uint32_t cycle = (song_time + note_offsets[lane]) / NOTE_CYCLE_MS;
+        int32_t distance = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
 
-    int y = NOTE_START_Y + (elapsed * NOTE_SPEED) / 1000;
-    int center_y = y + NOTE_HEIGHT / 2;
+        if (distance < 0) {
+            distance = -distance;
+        }
 
-    int distance = center_y - HIT_LINE_Y;
-    if (distance < 0) distance = -distance;
-
-    if (distance <= HIT_WINDOW_PX && scored_cycle[lane] != cycle) {
-        scored_cycle[lane] = cycle;
-        score += 100;
+        if (distance <= HIT_WINDOW_MS) {
+            note_hit[i] = true;
+            score += 100;
+            return;
+        }
     }
+}
+
+void handle_lane_press(int lane) {
+    handle_lane_press_at(lane, get_song_time_ms());
 }
 
 void init_spi_lcd() {
@@ -96,66 +107,82 @@ int main() {
 
     for (int x = 60; x <= 180; x += 60) 
     {
-        LCD_DrawLine(x, 50, x, 290, GRAY);
+        LCD_DrawLine(x, 50, x, PLAYFIELD_BOTTOM_Y, GRAY);
     }
 
-    LCD_DrawLine(0, 270, 239, 270, WHITE);
+    LCD_DrawLine(0, HIT_LINE_Y, 239, HIT_LINE_Y, WHITE);
 
-    Note notes[4] = {
-        {0, 0, RED},
-        {1, 0, GREEN},
-        {2, 0, YELLOW},
-        {3, 0, BLUE}
-    };
+    int previous_y[SONG_NOTE_COUNT];
+
+    for (size_t i = 0; i < SONG_NOTE_COUNT; i++) {
+        previous_y[i] = -1;
+    }
 
     init_pwm_song();
 
     while (1) 
     {
-        // Step 1: Erase each note at its old position.
-        for (int i = 0; i < 4; i++) 
-        {
-            int x = notes[i].lane * 60 + 10;
-
-            LCD_DrawFillRectangle(x, notes[i].y, x + NOTE_WIDTH, notes[i].y + NOTE_HEIGHT, BLACK);
-        }
-
-        // Step 2: Move each note downward.
-        uint32_t song_time = get_song_time_ms();
-
-        for (int i = 0; i < 4; i++) {
-            uint32_t elapsed = (song_time + note_offsets[i]) % NOTE_CYCLE_MS;
-
-            notes[i].y = NOTE_START_Y + (elapsed * NOTE_SPEED) / 1000;
-        }
-
-        #if TEST_AUTOPLAY
-        for (int i = 0; i < 4; i++) {
-            int center_y = notes[i].y + NOTE_HEIGHT / 2;
-
-            if (center_y >= HIT_LINE_Y - 10 && center_y <= HIT_LINE_Y + 10) {
-                handle_lane_press(i);
-            }
-        }
-        #endif
-
-        // Step 3: Draw each note at its new position.
-        for (int i = 0; i < 4; i++) 
-        {
-            uint32_t cycle = (song_time + note_offsets[i]) / NOTE_CYCLE_MS;
-
-            if (scored_cycle[i] == cycle) {
+        // Step 1: Erase previously drawn notes.
+        for (size_t i = 0; i < SONG_NOTE_COUNT; i++) {
+            if (previous_y[i] == -1) {
                 continue;
             }
 
-            int x = notes[i].lane * 60 + 10;
+            int x = song_chart[i].lane * 60 + 10;
 
-            LCD_DrawFillRectangle(x, notes[i].y, x + NOTE_WIDTH, notes[i].y + NOTE_HEIGHT, notes[i].color);
+            LCD_DrawFillRectangle(x, previous_y[i], x + NOTE_WIDTH, previous_y[i] + NOTE_HEIGHT, BLACK);
+
+            previous_y[i] = -1;
         }
 
-        // Step 4: Restore the hit line.
+        // Step 2: Read current audio playback time.
+        uint32_t song_time = get_song_time_ms();
+
+        // Step 3: Test scoring without ADC.
+    #if TEST_AUTOPLAY
+        for (size_t i = 0; i < SONG_NOTE_COUNT; i++) {
+            if (note_hit[i]) {
+                continue;
+            }
+
+            int32_t delta_ms = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
+
+            if (delta_ms >= 0 && delta_ms <= HIT_WINDOW_MS) {
+                handle_lane_press_at(song_chart[i].lane, song_time);
+            }
+        }
+    #endif
+
+        // Step 4: Draw all visible notes.
+        for (size_t i = 0; i < SONG_NOTE_COUNT; i++) {
+            if (note_hit[i]) {
+                continue;
+            }
+
+            int32_t delta_ms = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
+
+            if (delta_ms > HIT_WINDOW_MS) {
+                continue;
+            }
+
+            int y = get_note_y(i, song_time);
+
+            if (y < NOTE_START_Y || y + NOTE_HEIGHT > PLAYFIELD_BOTTOM_Y) {
+                continue;
+            }
+
+            int lane = song_chart[i].lane;
+            int x = lane * 60 + 10;
+
+            LCD_DrawFillRectangle(x, y, x + NOTE_WIDTH, y + NOTE_HEIGHT, lane_colors[lane]);
+
+            previous_y[i] = y;
+        }
+
+        // Step 5: Restore the hit line.
         LCD_DrawLine(0, HIT_LINE_Y, 239, HIT_LINE_Y, WHITE);
 
+        // Step 6: Update the displayed score.
         if (score != displayed_score) {
             char score_text[32];
 
