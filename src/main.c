@@ -26,15 +26,23 @@
 
 #define HIT_WINDOW_MS ((HIT_WINDOW_PX * 1000) / NOTE_SPEED)
 
-#define TEST_AUTOPLAY 1
+#define TEST_AUTOPLAY 0
 
 static int score = 0;
+static int hit_count = 0;
+static int miss_count = 0;
 
 static const uint16_t lane_colors[4] = {
     RED, GREEN, YELLOW, BLUE
 };
 
-static bool note_hit[SONG_NOTE_COUNT] = {false};
+typedef enum {
+    NOTE_PENDING,
+    NOTE_HIT,
+    NOTE_MISSED
+} NoteState;
+
+static NoteState note_state[SONG_NOTE_COUNT] = {NOTE_PENDING};
 
 static int get_note_y(size_t i, uint32_t song_time) {
     int32_t delta_ms = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
@@ -50,7 +58,7 @@ static void handle_lane_press_at(int lane, uint32_t song_time) {
             continue;
         }
 
-        if (note_hit[i]) {
+        if (note_state[i] != NOTE_PENDING) {
             continue;
         }
 
@@ -61,7 +69,7 @@ static void handle_lane_press_at(int lane, uint32_t song_time) {
         }
 
         if (distance <= HIT_WINDOW_MS) {
-            note_hit[i] = true;
+            note_state[i] = NOTE_HIT;
             score += 100;
             return;
         }
@@ -70,6 +78,21 @@ static void handle_lane_press_at(int lane, uint32_t song_time) {
 
 void handle_lane_press(int lane) {
     handle_lane_press_at(lane, get_song_time_ms());
+}
+
+static void update_missed_notes(uint32_t song_time) {
+    for (size_t i = 0; i < SONG_NOTE_COUNT; i++) {
+        if (note_state[i] != NOTE_PENDING) {
+            continue;
+        }
+
+        int32_t delta_ms = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
+
+        if (delta_ms > HIT_WINDOW_MS) {
+            note_state[i] = NOTE_MISSED;
+            miss_count++;
+        }
+    }
 }
 
 void init_spi_lcd() {
@@ -141,7 +164,7 @@ int main() {
         // Step 3: Test scoring without ADC.
     #if TEST_AUTOPLAY
         for (size_t i = 0; i < SONG_NOTE_COUNT; i++) {
-            if (note_hit[i]) {
+            if (note_state[i] != NOTE_PENDING) {
                 continue;
             }
 
@@ -153,17 +176,15 @@ int main() {
         }
     #endif
 
+        update_missed_notes(song_time);
+
         // Step 4: Draw all visible notes.
         for (size_t i = 0; i < SONG_NOTE_COUNT; i++) {
-            if (note_hit[i]) {
+            if (note_state[i] != NOTE_PENDING) {
                 continue;
             }
 
             int32_t delta_ms = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
-
-            if (delta_ms > HIT_WINDOW_MS) {
-                continue;
-            }
 
             int y = get_note_y(i, song_time);
 
@@ -197,6 +218,14 @@ int main() {
 
         if (is_song_finished()) {
             printf("Song finished!\n");
+            LCD_Clear(0x0000);
+            char score_text[32];
+            char miss_text[32];
+            snprintf(score_text, sizeof(score_text), "SCORE: %d", score);
+            snprintf(miss_text, sizeof(miss_text), "MISS: %d", miss_count);
+            LCD_DrawString(10, 10, WHITE, BLACK, score_text, 16, 0);
+            LCD_DrawString(10, 30, WHITE, BLACK, miss_text, 16, 0);
+
             break;
         }
 
