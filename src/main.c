@@ -107,10 +107,10 @@ int main() {
 
     for (int x = 60; x <= 180; x += 60) 
     {
-        LCD_DrawLine(x, 50, x, PLAYFIELD_BOTTOM_Y, GRAY);
+        LCD_DrawFillRectangle(x, 50, x, PLAYFIELD_BOTTOM_Y, GRAY);
     }
 
-    LCD_DrawLine(0, HIT_LINE_Y, 239, HIT_LINE_Y, WHITE);
+    LCD_DrawFillRectangle(0, HIT_LINE_Y, 239, HIT_LINE_Y, WHITE);
 
     int previous_y[SONG_NOTE_COUNT];
 
@@ -180,7 +180,7 @@ int main() {
         }
 
         // Step 5: Restore the hit line.
-        LCD_DrawLine(0, HIT_LINE_Y, 239, HIT_LINE_Y, WHITE);
+        LCD_DrawFillRectangle(0, HIT_LINE_Y, 239, HIT_LINE_Y, WHITE);
 
         // Step 6: Update the displayed score.
         if (score != displayed_score) {
