@@ -195,6 +195,11 @@ int main() {
             displayed_score = score;
         }
 
+        if (is_song_finished()) {
+            printf("Song finished!\n");
+            break;
+        }
+
         sleep_ms(10);
     }
 

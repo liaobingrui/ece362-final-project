@@ -1,6 +1,7 @@
 #include "pico/stdlib.h"
 #include "hardware/pwm.h"
 #include "hardware/irq.h"
+#include <stdbool.h>
 
 #include "audio.h"
 #include "audio_data.h"
@@ -15,6 +16,10 @@ static uint8_t song_phase = 0;
 
 uint32_t get_song_time_ms(void) {
     return song_pos / (AUDIO_SAMPLE_RATE / 1000u);
+}
+
+bool is_song_finished(void) {
+    return song_pos >= AUDIO_LEN;
 }
 
 static void pwm_song_handler(void) {
