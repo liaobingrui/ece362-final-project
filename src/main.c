@@ -28,6 +28,8 @@
 
 #define TEST_AUTOPLAY 0
 
+static void handle_lane_press_at(int lane, uint32_t song_time);
+
 static int score = 0;
 static int hit_count = 0;
 static int miss_count = 0;
@@ -43,6 +45,31 @@ typedef enum {
 } NoteState;
 
 static NoteState note_state[SONG_NOTE_COUNT] = {NOTE_PENDING};
+
+static void poll_keyboard_input(uint32_t song_time) {
+    int ch = getchar_timeout_us(0);
+
+    switch (ch) {
+        case 'd':
+            handle_lane_press_at(0, song_time);
+            break;
+
+        case 'f':
+            handle_lane_press_at(1, song_time);
+            break;
+
+        case 'j':
+            handle_lane_press_at(2, song_time);
+            break;
+
+        case 'k':
+            handle_lane_press_at(3, song_time);
+            break;
+
+        default:
+            break;
+    }
+}
 
 static int get_note_y(size_t i, uint32_t song_time) {
     int32_t delta_ms = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
@@ -174,7 +201,11 @@ int main() {
                 handle_lane_press_at(song_chart[i].lane, song_time);
             }
         }
-    #endif
+
+    #else
+        poll_keyboard_input(song_time);
+
+    #endif  
 
         update_missed_notes(song_time);
 
@@ -217,7 +248,6 @@ int main() {
         }
 
         if (is_song_finished()) {
-            printf("Song finished!\n");
             LCD_Clear(0x0000);
             char score_text[32];
             char miss_text[32];
