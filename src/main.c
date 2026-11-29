@@ -8,6 +8,8 @@
 #include <stdint.h>
 #include "song_chart.h"
 #include <stdbool.h>
+#include "hardware/uart.h"
+#include "controller_link.h"
 
 /****************************************** */
 #define PIN_SDI    11
@@ -25,6 +27,9 @@
 #define PLAYFIELD_BOTTOM_Y 300
 
 #define HIT_WINDOW_MS ((HIT_WINDOW_PX * 1000) / NOTE_SPEED)
+
+#define CONTROLLER_UART uart1
+#define UART_LINK_TEST 1
 
 #define TEST_AUTOPLAY 0
 
@@ -142,11 +147,52 @@ void init_spi_lcd() {
     spi_set_format(spi1, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
 }
 
+static void init_controller_uart_rx(void) {
+    uart_init(CONTROLLER_UART, CONTROLLER_BAUD);
+    gpio_set_function(CONTROLLER_RX_PIN, GPIO_FUNC_UART);
+    gpio_pull_up(CONTROLLER_RX_PIN);
+    uart_set_format(CONTROLLER_UART, 8, 1, UART_PARITY_NONE);
+    uart_set_hw_flow(CONTROLLER_UART, false, false);
+    uart_set_fifo_enabled(CONTROLLER_UART, true);
+}
+
+static void test_controller_uart(void) {
+    while (1) {
+        while (uart_is_readable(CONTROLLER_UART)) {
+            uint8_t packet = (uint8_t)uart_getc(CONTROLLER_UART);
+
+            if (packet > SENSOR_MASK) {
+                continue;
+            }
+
+            printf("RX: 0x%02X | ", (unsigned)packet);
+
+            for (int i = 0; i < NUM_SENSORS; i++) {
+                if (packet & (1u << i)) {
+                    printf("S%d: 1  ", i);
+                } else {
+                    printf("S%d: 0  ", i);
+                }
+            }
+
+            printf("\n");
+        }
+
+        sleep_ms(1);
+    }
+}
+
 Picture* load_image(const char* image_data);
 void free_image(Picture* pic);
 
 int main() {
     stdio_init_all();
+
+    init_controller_uart_rx();
+
+#if UART_LINK_TEST
+    test_controller_uart();
+#endif
 
     init_spi_lcd();
 
