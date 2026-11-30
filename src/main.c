@@ -29,7 +29,7 @@
 #define HIT_WINDOW_MS ((HIT_WINDOW_PX * 1000) / NOTE_SPEED)
 
 #define CONTROLLER_UART uart1
-#define UART_LINK_TEST 1
+#define UART_LINK_TEST 0
 
 #define TEST_AUTOPLAY 0
 
@@ -73,6 +73,28 @@ static void poll_keyboard_input(uint32_t song_time) {
 
         default:
             break;
+    }
+}
+
+static void poll_controller_input(uint32_t song_time) {
+    static uint8_t previous_packet = 0;
+
+    while (uart_is_readable(CONTROLLER_UART)) {
+        uint8_t packet = (uint8_t)uart_getc(CONTROLLER_UART);
+
+        if (packet > SENSOR_MASK) {
+            continue;
+        }
+
+        uint8_t new_presses = packet & ~previous_packet;
+
+        for (int i = 0; i < NUM_SENSORS; i++) {
+            if (new_presses & (1u << i)) {
+                handle_lane_press_at(i, song_time);
+            }
+        }
+
+        previous_packet = packet;
     }
 }
 
@@ -249,6 +271,7 @@ int main() {
         }
 
     #else
+        poll_controller_input(song_time);
         poll_keyboard_input(song_time);
 
     #endif  
