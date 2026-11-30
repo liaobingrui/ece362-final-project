@@ -36,7 +36,6 @@
 static void handle_lane_press_at(int lane, uint32_t song_time);
 
 static int score = 0;
-static int hit_count = 0;
 static int miss_count = 0;
 
 static const uint16_t lane_colors[4] = {
@@ -204,9 +203,6 @@ static void test_controller_uart(void) {
     }
 }
 
-Picture* load_image(const char* image_data);
-void free_image(Picture* pic);
-
 int main() {
     stdio_init_all();
 
@@ -283,8 +279,6 @@ int main() {
             if (note_state[i] != NOTE_PENDING) {
                 continue;
             }
-
-            int32_t delta_ms = (int32_t)song_time - (int32_t)song_chart[i].hit_time_ms;
 
             int y = get_note_y(i, song_time);
 
